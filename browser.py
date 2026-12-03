@@ -39,6 +39,11 @@ _DISMISS_MODALS_JS = """() => {
         if (p.querySelector('.chakra-modal__content, .chakra-modal__overlay')) p.remove();
     });
     document.querySelectorAll('.chakra-modal__overlay').forEach(e => e.remove());
+    // 清掉会拦截点击的横幅提醒（AI Notice / “请勿上传敏感信息”等），它们不是 modal
+    document.querySelectorAll('[role="alert"], .chakra-alert, .chakra-callout').forEach(el => {
+        const t = (el.innerText || '').toLowerCase();
+        if (/sensitive information|ai-generated|ai generated|ai notice|may include ai/.test(t)) el.remove();
+    });
     document.body.style.overflow = '';
     document.body.style.pointerEvents = '';
     document.body.removeAttribute('data-scroll-lock');
@@ -96,6 +101,9 @@ class BrowserSession:
             locale="en-US",
             args=["--disable-blink-features=AutomationControlled"],
         )
+        if self.settings.proxy:
+            launch_kwargs["proxy"] = {"server": self.settings.proxy}
+            log.info("浏览器代理：%s", self.settings.proxy)
         try:
             self.context = await self._playwright.chromium.launch_persistent_context(
                 channel=self.settings.channel, **launch_kwargs)

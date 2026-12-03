@@ -24,7 +24,7 @@ from content import extract_content, localize_images, prepare_page, render_chapt
 from logs import log
 from state import LocalIndex, StateStore
 from ui import format_duration
-from workers import ResourceWorker, WorkspaceWorker
+from workers import ResourceWorker, WorkspaceWorker, has_workspace_button
 
 _CHAPTER_ITEMS = (
     '#lesson-panel .chakra-accordion__item:has(> button[aria-expanded="true"]) '
@@ -47,8 +47,6 @@ _CONTENT_READY_JS = """() => {
 }"""
 
 _CONCEPT_KEY_JS = "() => new URLSearchParams(location.search).get('conceptKey') || ''"
-
-_EXERCISE_RE = re.compile(r"exercis", re.IGNORECASE)
 
 
 @dataclass
@@ -171,6 +169,10 @@ class Crawler:
             return
 
         existing = self.index.chapters(lesson_dir)
+        # workspace 与章节标题无关，只能进入 chapter 后看 DOM 才能确认。
+        # 首次整 lesson 扫一遍发现所有 workspace；之后只补扫“已发现但未存”的标题。
+        known_ws = set(self.state.lesson(state_key).get("workspaces", []))
+        ws_scanned = bool(self.state.lesson(state_key).get("ws_scanned"))
         pending: list[tuple[int, bool]] = []
         for i, item in enumerate(chapters):
             title = item["title"]
@@ -178,11 +180,12 @@ class Crawler:
             has_html = path is not None
             # 旧版保存的公式页排版已坏，即使标题已存在也重抓一次
             stale_math = has_html and self.index.math_html_stale(path)
-            needs_notebook = (self.settings.notebooks and _EXERCISE_RE.search(title)
-                              and not self.index.notebook_ready(lesson_dir, title))
+            ws_saved = self.index.notebook_ready(lesson_dir, title)
+            needs_ws_scan = (self.settings.notebooks and not ws_saved
+                             and (not ws_scanned or title in known_ws))
             if self.settings.overwrite:
                 pending.append((i, True))
-            elif not has_html or needs_notebook or stale_math:
+            elif not has_html or needs_ws_scan or stale_math:
                 pending.append((i, not has_html or stale_math))
         skipped = len(chapters) - len(pending)
         self.stats.chapters_skipped += skipped
@@ -197,6 +200,10 @@ class Crawler:
         for position, needs_html in pending:
             await self._crawl_chapter(lesson, lesson_dir, state_key, breadcrumb,
                                       position, chapters[position], len(chapters), needs_html)
+        # 本 lesson 已完整扫过一遍（含无 workspace 的章节），下次不再盲扫
+        if self.settings.notebooks:
+            self.state.lesson(state_key)["ws_scanned"] = True
+            self.state.save()
 
     async def _crawl_chapter(self, lesson: catalog.Lesson, lesson_dir: Path, state_key: str,
                              breadcrumb: list[str], position: int, chapter: dict,
@@ -219,8 +226,11 @@ class Crawler:
                 else:
                     log.info("  %s 正文已存在，只补 notebook", label)
 
-                if self.settings.notebooks and _EXERCISE_RE.search(title):
+                if self.settings.notebooks and await has_workspace_button(self.page):
+                    # 每个 workspace 章节都投递（notebook 课程里每个 exercise 都是独立小工程）；
+                    # 同一 lesson 内重复的大工程由 worker 按 workspace 主机去重。
                     if await self.notebooks.submit_chapter(chapter_url, lesson_dir, title, state_key):
+                        self.state.mark(state_key, "workspaces", title)
                         self.notebooks_queued += 1
                 return
             except Exception as exc:

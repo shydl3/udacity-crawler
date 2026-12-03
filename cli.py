@@ -19,6 +19,7 @@ try:
         DEFAULT_LOGIN,
         DEFAULT_OUT,
         DEFAULT_PROFILE,
+        DEFAULT_PROXY,
         Settings,
         __version__,
         load_credentials,
@@ -67,6 +68,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--headed", dest="headless", action="store_false",
                         help="显示浏览器窗口（首次登录或排查问题时用）")
     parser.add_argument("--channel", default="chrome", help="浏览器内核，默认 chrome，失败回退 chromium")
+    parser.add_argument("--proxy", default=DEFAULT_PROXY,
+                        help="浏览器代理，如 http://127.0.0.1:7897（也可用环境变量 UDACITY_PROXY）")
 
     parser.add_argument("--select", default="", help="直接指定 enrollment（key 或标题，逗号分隔）")
     parser.add_argument("--all", action="store_true", help="下载全部 enrollment，跳过交互选择")
@@ -168,6 +171,7 @@ def _settings_from_args(args) -> Settings:
         profile=args.profile.expanduser().resolve(),
         headless=DEFAULT_HEADLESS if args.headless is None else args.headless,
         channel=args.channel,
+        proxy=(args.proxy or "").strip(),
         resources=args.video,
         notebooks=not args.no_notebooks,
         images=not args.no_images,

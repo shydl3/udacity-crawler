@@ -28,11 +28,18 @@ RENDER_TIMEOUT = 180_000
 CONTENT_TIMEOUT = 30_000
 # 大文件下载可环境变量调整（毫秒），默认 15 分钟
 DOWNLOAD_TIMEOUT = int(os.environ.get("UDACITY_DOWNLOAD_TIMEOUT_MS", "900000"))
-WORKSPACE_TIMEOUT = 480_000
+WORKSPACE_TIMEOUT = int(os.environ.get("UDACITY_WORKSPACE_TIMEOUT_MS", "300000"))
+# workspace 启动改为轮询：单次就绪等待上限、轮询间隔、心跳日志间隔、整章重试次数
+WORKSPACE_POLL_MS = int(os.environ.get("UDACITY_WORKSPACE_POLL_MS", "5000"))
+WORKSPACE_HEARTBEAT_S = int(os.environ.get("UDACITY_WORKSPACE_HEARTBEAT_S", "30"))
+WORKSPACE_ATTEMPTS = int(os.environ.get("UDACITY_WORKSPACE_ATTEMPTS", "2"))
 SETTLE_MS = 600
 
 # 默认不弹窗；需要看界面时用 --headed
 DEFAULT_HEADLESS = True
+
+# 浏览器代理：可用环境变量 UDACITY_PROXY 或 --proxy 指定（如 http://127.0.0.1:7897）
+DEFAULT_PROXY = os.environ.get("UDACITY_PROXY", "").strip()
 
 _UNSAFE_CHARS = re.compile(r'[\\/:*?"<>|\r\n\t]+')
 
@@ -94,6 +101,7 @@ class Settings:
     profile: Path = DEFAULT_PROFILE
     headless: bool = DEFAULT_HEADLESS
     channel: str = "chrome"
+    proxy: str = DEFAULT_PROXY  # 浏览器代理，如 http://127.0.0.1:7897（空则直连）
     resources: bool = False     # 默认不下载 Videos/Transcripts zip；需要时用 --video
     notebooks: bool = True      # 下载 exercise 的 jupyter notebook
     images: bool = True         # 把正文图片抓到本地 _assets 目录

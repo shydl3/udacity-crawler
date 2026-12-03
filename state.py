@@ -177,12 +177,40 @@ class LocalIndex:
         parent = lesson_dir / "jupyter-notebook"
         return self.find_dir(parent, chapter_title) or parent / sanitize(chapter_title, "chapter")
 
+    @staticmethod
+    def _has_content(folder: Path) -> bool:
+        """workspace 目录里是否有真正的文件（忽略 .DS_Store 之类的噪声）。
+
+        workspace 归档不再只有 notebook，C++/Python 等源码同样算数。
+        """
+        if not folder.is_dir():
+            return False
+        for path in folder.rglob("*"):
+            if path.is_file() and path.name != ".DS_Store":
+                return True
+        return False
+
     def notebook_ready(self, lesson_dir: Path, chapter_title: str) -> bool:
-        return any(self.notebook_dir(lesson_dir, chapter_title).glob("*.ipynb"))
+        return self._has_content(self.notebook_dir(lesson_dir, chapter_title))
+
+    def has_workspace(self, lesson_dir: Path) -> bool:
+        """整个 lesson 是否已经存档过至少一个 workspace（用于按 lesson 去重）。"""
+        parent = lesson_dir / "jupyter-notebook"
+        if not parent.is_dir():
+            return False
+        return any(self._has_content(sub) for sub in parent.iterdir() if sub.is_dir())
 
     # ----------------------------------------------------------------- 统计
     def chapter_count(self, enrollment_dir: Path) -> int:
         return sum(1 for _ in enrollment_dir.rglob("*.html")) if enrollment_dir.is_dir() else 0
 
     def notebook_count(self, enrollment_dir: Path) -> int:
-        return sum(1 for _ in enrollment_dir.rglob("*.ipynb")) if enrollment_dir.is_dir() else 0
+        """统计已存档的 workspace 目录数（每个 exercise/chapter 一个）。"""
+        if not enrollment_dir.is_dir():
+            return 0
+        total = 0
+        for parent in enrollment_dir.rglob("jupyter-notebook"):
+            if parent.is_dir():
+                total += sum(1 for sub in parent.iterdir()
+                             if sub.is_dir() and self._has_content(sub))
+        return total
